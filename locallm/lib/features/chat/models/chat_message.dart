@@ -6,6 +6,7 @@ class ChatMessage {
   final String? thought;
   final String? attachmentName;
   final String? attachmentType; // 'pdf', 'image', 'text'
+  final String? imagePath;
   final double? tokensPerSec;
 
   ChatMessage({
@@ -16,6 +17,7 @@ class ChatMessage {
     this.thought,
     this.attachmentName,
     this.attachmentType,
+    this.imagePath,
     this.tokensPerSec,
   });
 
@@ -27,6 +29,7 @@ class ChatMessage {
     String? thought,
     String? attachmentName,
     String? attachmentType,
+    String? imagePath,
     double? tokensPerSec,
   }) {
     return ChatMessage(
@@ -37,6 +40,7 @@ class ChatMessage {
       thought: thought ?? this.thought,
       attachmentName: attachmentName ?? this.attachmentName,
       attachmentType: attachmentType ?? this.attachmentType,
+      imagePath: imagePath ?? this.imagePath,
       tokensPerSec: tokensPerSec ?? this.tokensPerSec,
     );
   }
@@ -49,6 +53,7 @@ class ChatMessage {
         'thought': thought,
         'attachmentName': attachmentName,
         'attachmentType': attachmentType,
+        'imagePath': imagePath,
         'tokensPerSec': tokensPerSec,
       };
 
@@ -60,6 +65,7 @@ class ChatMessage {
         thought: json['thought'] as String?,
         attachmentName: json['attachmentName'] as String?,
         attachmentType: json['attachmentType'] as String?,
+        imagePath: json['imagePath'] as String?,
         tokensPerSec: (json['tokensPerSec'] as num?)?.toDouble(),
       );
 }

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import '../../chat/models/chat_message.dart';
 
 enum CloudProvider {
@@ -244,5 +246,83 @@ class CloudInferenceService {
         }
       } catch (_) {}
     }
+  }
+
+  /// Generates an image via Cloud API (OpenAI DALL-E 3 or Gemini Imagen 3)
+  /// and saves it as a PNG file in the app documents directory.
+  Future<String> generateImage({
+    required CloudProvider provider,
+    required String apiKey,
+    required String prompt,
+  }) async {
+    final docDir = await getApplicationDocumentsDirectory();
+    final outDir = Directory('${docDir.path}/generated_images');
+    if (!await outDir.exists()) {
+      await outDir.create(recursive: true);
+    }
+    final outFile = File(
+      '${outDir.path}/cloud_img_${DateTime.now().millisecondsSinceEpoch}.png',
+    );
+
+    if (provider == CloudProvider.openAi) {
+      final response = await _client.post(
+        Uri.parse('https://api.openai.com/v1/images/generations'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $apiKey',
+        },
+        body: jsonEncode({
+          'model': 'dall-e-3',
+          'prompt': prompt,
+          'n': 1,
+          'size': '1024x1024',
+          'response_format': 'b64_json',
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('OpenAI Image Error ${response.statusCode}: ${response.body}');
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final b64 = (data['data'] as List?)?.first?['b64_json'] as String?;
+      if (b64 == null || b64.isEmpty) {
+        throw Exception('OpenAI returned an empty image payload.');
+      }
+      await outFile.writeAsBytes(base64Decode(b64));
+      return outFile.path;
+    }
+
+    if (provider == CloudProvider.gemini) {
+      final url = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=$apiKey',
+      );
+      final response = await _client.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'instances': [
+            {'prompt': prompt},
+          ],
+          'parameters': {
+            'sampleCount': 1,
+            'aspectRatio': '1:1',
+          },
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('Gemini Imagen Error ${response.statusCode}: ${response.body}');
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final predictions = data['predictions'] as List?;
+      final b64 = predictions?.first?['bytesBase64Encoded'] as String?;
+      if (b64 == null || b64.isEmpty) {
+        throw Exception('Gemini Imagen returned an empty image payload.');
+      }
+      await outFile.writeAsBytes(base64Decode(b64));
+      return outFile.path;
+    }
+
+    throw Exception(
+      'Image generation is supported on OpenAI, Gemini, or Offline Local SD models.',
+    );
   }
 }

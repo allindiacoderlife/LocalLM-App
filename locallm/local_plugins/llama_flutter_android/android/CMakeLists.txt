@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project(llama_jni)
 
+# Avoid Windows MAX_PATH / 250-char object path warnings on deeply nested repos
+set(CMAKE_OBJECT_PATH_MAX 512)
+
 # Set C++17
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -140,8 +143,17 @@ set(LLAMA_BUILD_SERVER OFF CACHE BOOL "Disable server")
 set(LLAMA_BUILD_MTMD ON CACHE BOOL "Build the mtmd library" FORCE)
 set(MTMD_VIDEO OFF CACHE BOOL "No ffmpeg on Android" FORCE)
 
-# Add llama.cpp
-add_subdirectory(src/main/cpp/llama.cpp)
+# Add llama.cpp (short binary dir avoids Windows path length limits)
+add_subdirectory(src/main/cpp/llama.cpp l)
+
+# Add stable-diffusion.cpp (reuses llama.cpp's ggml target)
+set(SD_BUILD_EXAMPLES OFF CACHE BOOL "Disable SD examples" FORCE)
+set(SD_BUILD_SHARED_LIBS OFF CACHE BOOL "Build SD as static library" FORCE)
+set(SD_WEBP OFF CACHE BOOL "Disable WebP" FORCE)
+set(SD_WEBM OFF CACHE BOOL "Disable WebM" FORCE)
+set(SD_USE_UPSTREAM_GGML ON CACHE BOOL "Reuse llama.cpp ggml" FORCE)
+set(SD_GGML_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/main/cpp/llama.cpp/ggml" CACHE PATH "Path to ggml" FORCE)
+add_subdirectory(src/main/cpp/stable-diffusion.cpp sd)
 
 # ggml-base is linked as a standalone shared object and contains C++ sources.
 # On Android/NDK it must explicitly link libc++ or symbols such as operator new
@@ -161,11 +173,13 @@ endif()
 # JNI wrapper library - simplified without common library
 add_library(llama_jni SHARED
     src/main/cpp/jni_wrapper.cpp
+    src/main/cpp/sd_jni.cpp
 )
 
 target_link_libraries(llama_jni
     mtmd
     llama
+    stable-diffusion
     ggml
     c++_shared
     android
@@ -180,4 +194,6 @@ endif()
 target_include_directories(llama_jni PRIVATE
     src/main/cpp/llama.cpp/include
     src/main/cpp/llama.cpp/ggml/include
+    src/main/cpp/stable-diffusion.cpp/include
+    src/main/cpp/stable-diffusion.cpp/thirdparty
 )

@@ -28,6 +28,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   bool _speechInitialized = false;
   bool _isListening = false;
   bool _isHoldingMic = false;
+  bool _isImageMode = false;
   String _speechBaseText = '';
 
   @override
@@ -170,7 +171,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
       _inputController.clear();
       setState(() => _hasInputText = false);
     }
-    ref.read(chatProvider.notifier).sendMessage(text);
+    ref.read(chatProvider.notifier).sendMessage(
+          text,
+          isImageGeneration: _isImageMode,
+        );
     _scrollToBottom();
   }
 
@@ -739,7 +743,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final hasAttachment = state.attachment != null;
     final isGenerating = state.isGenerating;
     final t = AppTokens.of(context);
-    final canType = !isLocal || localState.isModelLoaded;
+    final canType =
+        !isLocal || localState.isModelLoaded || localState.isImageModelLoaded;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -800,6 +805,22 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           icon: Icon(Icons.attach_file_rounded,
                               color: t.muted, size: 22),
                         ),
+                        IconButton(
+                          tooltip: _isImageMode
+                              ? 'Image mode ON (tap for chat)'
+                              : 'Generate image',
+                          onPressed: () {
+                            Haptics.selectionClick();
+                            setState(() => _isImageMode = !_isImageMode);
+                          },
+                          icon: Icon(
+                            _isImageMode
+                                ? Icons.image_rounded
+                                : Icons.image_outlined,
+                            color: _isImageMode ? t.accent : t.muted,
+                            size: 21,
+                          ),
+                        ),
                         Expanded(
                           child: TextField(
                             controller: _inputController,
@@ -811,9 +832,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
                             decoration: InputDecoration(
                               hintText: _isListening
                                   ? 'Listening…'
-                                  : (canType
-                                      ? 'Message local offline model…'
-                                      : 'Load a model to start chatting'),
+                                  : (_isImageMode
+                                      ? 'Describe an image to generate…'
+                                      : (canType
+                                          ? 'Message local offline model…'
+                                          : 'Load a model to start chatting')),
                               hintStyle: GoogleFonts.inter(
                                 fontSize: 15,
                                 color: _isListening ? t.accent : t.faint,

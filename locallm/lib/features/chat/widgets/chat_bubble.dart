@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
@@ -133,6 +135,36 @@ class ChatBubble extends StatelessWidget {
               thought: parsed.thought!,
               isThinking: parsed.isThinking,
             ),
+          ],
+
+          // Generated Image
+          if (message.imagePath != null && message.imagePath!.isNotEmpty) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 320,
+                  maxHeight: 320,
+                ),
+                child: Image.file(
+                  File(message.imagePath!),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: t.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: t.hairline),
+                    ),
+                    child: Text(
+                      'Generated image file not found.',
+                      style: GoogleFonts.inter(fontSize: 13, color: t.muted),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (answerText.isNotEmpty) const SizedBox(height: 8),
           ],
 
           // Markdown Answer

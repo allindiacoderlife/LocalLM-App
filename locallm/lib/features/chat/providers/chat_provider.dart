@@ -90,10 +90,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
   ChatNotifier(this._ref) : super(ChatState()) {
     _loadState();
     _ref.listen<LocalInferenceState>(localInferenceProvider, (prev, next) {
-      final newlyLoaded = next.isModelLoaded &&
-          (prev == null ||
-              !prev.isModelLoaded ||
-              prev.loadedModelPath != next.loadedModelPath);
+      final newlyLoaded = (next.isModelLoaded &&
+              (prev == null ||
+                  !prev.isModelLoaded ||
+                  prev.loadedModelPath != next.loadedModelPath)) ||
+          (next.isImageModelLoaded &&
+              (prev == null ||
+                  !prev.isImageModelLoaded ||
+                  prev.loadedImageModelPath != next.loadedImageModelPath));
       if (newlyLoaded && state.inferenceMode != InferenceMode.local) {
         setInferenceMode(InferenceMode.local);
       }
@@ -202,7 +206,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _saveSessions();
   }
 
-  Future<void> sendMessage(String text) async {
+  Future<void> sendMessage(String text, {bool isImageGeneration = false}) async {
     if (text.trim().isEmpty && state.attachment == null) return;
     if (state.isGenerating) return;
 
@@ -210,7 +214,12 @@ class ChatNotifier extends StateNotifier<ChatState> {
       newChat();
     }
 
-    String fullPrompt = text;
+    final trimmed = text.trim();
+    final isImagineCmd = trimmed.toLowerCase().startsWith('/imagine ');
+    final shouldGenerateImage = isImageGeneration || isImagineCmd;
+    final cleanPrompt = isImagineCmd ? trimmed.substring(9).trim() : trimmed;
+
+    String fullPrompt = cleanPrompt;
     String? attachName = state.attachment?.name;
     String? attachType = state.attachment?.type;
 
@@ -255,6 +264,16 @@ class ChatNotifier extends StateNotifier<ChatState> {
     );
 
     final settingsBox = Hive.box(AppConstants.settingsBox);
+
+    if (shouldGenerateImage) {
+      await _handleImageGeneration(
+        prompt: cleanPrompt,
+        assistantMsgId: assistantMsgId,
+        settingsBox: settingsBox,
+      );
+      return;
+    }
+
     final systemPrompt = settingsBox.get(
       AppConstants.keySystemPrompt,
       defaultValue: AppConstants.defaultSystemPrompt,
@@ -359,7 +378,77 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
   }
 
-  void _updateAssistantMessage(String messageId, String updatedContent, {double? tokensPerSec}) {
+  Future<void> _handleImageGeneration({
+    required String prompt,
+    required String assistantMsgId,
+    required Box settingsBox,
+  }) async {
+    if (prompt.isEmpty) {
+      state = state.copyWith(
+        isGenerating: false,
+        errorMessage: 'Please enter a prompt to generate an image.',
+      );
+      return;
+    }
+
+    try {
+      String imagePath;
+      String caption;
+
+      if (state.inferenceMode == InferenceMode.local) {
+        final localState = _ref.read(localInferenceProvider);
+        if (!localState.isImageModelLoaded) {
+          state = state.copyWith(
+            isGenerating: false,
+            errorMessage:
+                'No offline image model loaded. Download and load an Image model in Models → Browse → Image.',
+          );
+          return;
+        }
+        imagePath = await _ref
+            .read(localInferenceProvider.notifier)
+            .generateImage(prompt: prompt);
+        caption =
+            'Generated offline with ${localState.loadedImageModelName ?? 'Stable Diffusion'}';
+      } else {
+        final apiKey = _getApiKey(state.selectedProvider, settingsBox);
+        if (apiKey.isEmpty) {
+          state = state.copyWith(
+            isGenerating: false,
+            errorMessage:
+                'API Key missing for ${state.selectedProvider.name.toUpperCase()}. Please configure it in Settings or load a local Image model.',
+          );
+          return;
+        }
+        imagePath = await _cloudService.generateImage(
+          provider: state.selectedProvider,
+          apiKey: apiKey,
+          prompt: prompt,
+        );
+        caption = 'Generated via ${state.selectedProvider.name.toUpperCase()}';
+      }
+
+      _updateAssistantMessage(
+        assistantMsgId,
+        caption,
+        imagePath: imagePath,
+      );
+      state = state.copyWith(isGenerating: false);
+      _saveSessions();
+    } catch (e) {
+      state = state.copyWith(
+        isGenerating: false,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  void _updateAssistantMessage(
+    String messageId,
+    String updatedContent, {
+    double? tokensPerSec,
+    String? imagePath,
+  }) {
     if (state.currentSessionId == null) return;
     final current = state.currentSession!;
     final updatedMessages = current.messages.map((m) {
@@ -367,6 +456,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         return m.copyWith(
           content: updatedContent,
           tokensPerSec: tokensPerSec ?? m.tokensPerSec,
+          imagePath: imagePath ?? m.imagePath,
         );
       }
       return m;

@@ -275,17 +275,11 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
                   onTap: () async {
                     Navigator.pop(ctx);
                     Haptics.lightImpact();
-                    final path = await ref
-                        .read(modelDownloadProvider.notifier)
-                        .getModelPath(model.filename);
-                    ref.read(localInferenceProvider.notifier).loadModel(
-                          modelPath: path,
-                          modelName: model.filename,
-                        );
                     if (mounted) {
                       showToast(context, 'Loading',
                           'Loading ${model.name} into RAM...');
                     }
+                    await _loadDownloadedModel(model.filename);
                   },
                 ),
             ] else ...[
@@ -422,6 +416,33 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
         );
       },
     );
+  }
+
+  bool _isImageModelFile(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (LocalModelPresets.all
+        .any((m) => m.category == 'image' && m.filename == fileName)) {
+      return true;
+    }
+    return lower.contains('sd3') ||
+        lower.contains('flux') ||
+        lower.contains('stable-diffusion') ||
+        lower.contains('sdxl');
+  }
+
+  Future<void> _loadDownloadedModel(String fileName, {int contextSize = 1024}) async {
+    final modelPath =
+        await ref.read(modelDownloadProvider.notifier).getModelPath(fileName);
+    final notifier = ref.read(localInferenceProvider.notifier);
+    if (_isImageModelFile(fileName)) {
+      await notifier.loadImageModel(modelPath: modelPath, modelName: fileName);
+    } else {
+      await notifier.loadModel(
+        modelPath: modelPath,
+        modelName: fileName,
+        contextSize: contextSize,
+      );
+    }
   }
 
   @override
@@ -564,12 +585,12 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
           children: [
             _buildFeaturedCard(
               t,
-              name: 'LFM2.5 1.2B',
-              badge: 'LF',
+              name: 'SmolLM2 360M',
+              badge: 'Sm',
               badgeColor: const Color(0xFF14B8A6),
-              subtitle: 'Best for chat',
-              sizeStr: '731 MB',
-              model: LocalModelPresets.byId('lfm2.5-1.2b'),
+              subtitle: 'Ultra light chat',
+              sizeStr: '271 MB',
+              model: LocalModelPresets.byId('smollm2-360m-q4'),
             ),
             const SizedBox(width: 10),
             _buildFeaturedCard(
@@ -596,15 +617,15 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
       ),
       const SizedBox(height: 18),
 
-      // Filter Chips: Chat | Coding | Reasoning | Vision | Uncensored | Image
+      // Filter Chips: Chat | Coding | Reasoning | Vision | Image | Uncensored
       AppChips<String>(
         items: const [
           ('chat', 'Chat'),
           ('coding', 'Coding'),
           ('reasoning', 'Reasoning'),
           ('vision', 'Vision'),
-          ('uncensored', 'Uncensored'),
           ('image', 'Image'),
+          ('uncensored', 'Uncensored'),
         ],
         selected: _selectedCategory,
         onSelected: (cat) => setState(() => _selectedCategory = cat),
@@ -1136,8 +1157,11 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
         children: [
           for (final fileName in downloaded)
             Builder(builder: (ctx) {
-              final isLoaded = inferenceState.isModelLoaded &&
-                  inferenceState.loadedModelName == fileName;
+              final isImageModel = _isImageModelFile(fileName);
+              final isLoaded = (inferenceState.isModelLoaded &&
+                      inferenceState.loadedModelName == fileName) ||
+                  (inferenceState.isImageModelLoaded &&
+                      inferenceState.loadedImageModelName == fileName);
               final isLoadingThis = inferenceState.isLoadingModel &&
                   inferenceState.loadingModelName == fileName;
               final (badge, color) = _getBadgeInfo(fileName);
@@ -1190,22 +1214,18 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
                           primary: true,
                           onTap: () async {
                             Haptics.lightImpact();
-                            final modelPath = await ref
-                                .read(modelDownloadProvider.notifier)
-                                .getModelPath(fileName);
                             final box = Hive.box(AppConstants.settingsBox);
                             final contextSize = (box.get('context_size',
                                     defaultValue: 1024) as num)
                                 .toInt();
-                            ref.read(localInferenceProvider.notifier).loadModel(
-                                  modelPath: modelPath,
-                                  modelName: fileName,
-                                  contextSize: contextSize,
-                                );
                             if (mounted) {
                               showToast(
                                   context, 'Loading', 'Loading $fileName...');
                             }
+                            await _loadDownloadedModel(
+                              fileName,
+                              contextSize: contextSize,
+                            );
                           },
                         ),
                       const SizedBox(width: 6),
@@ -1225,9 +1245,13 @@ class _ModelsTabViewState extends ConsumerState<ModelsTabView> {
                           if (ok && mounted) {
                             Haptics.selectionClick();
                             if (isLoaded) {
-                              await ref
-                                  .read(localInferenceProvider.notifier)
-                                  .unloadModel();
+                              final notifier =
+                                  ref.read(localInferenceProvider.notifier);
+                              if (isImageModel) {
+                                await notifier.unloadImageModel();
+                              } else {
+                                await notifier.unloadModel();
+                              }
                             }
                             await ref
                                 .read(modelDownloadProvider.notifier)

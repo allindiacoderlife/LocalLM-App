@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.*
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -18,10 +19,12 @@ class LlamaFlutterAndroidPlugin : FlutterPlugin, LlamaHostApi, ActivityAware {
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var generationJob: Job? = null
     private val isModelLoaded = AtomicBoolean(false)
+    private val isImageModelLoaded = AtomicBoolean(false)
     private val isStopping = AtomicBoolean(false)
     private var currentModelPath: String? = null
     private var nativeLoadError: Throwable? = null
     private var clusterChannel: ClusterChannel? = null
+    private var sdChannel: MethodChannel? = null
 
     companion object {
         private const val TAG = "LlamaFlutterPlugin"
@@ -37,14 +40,92 @@ class LlamaFlutterAndroidPlugin : FlutterPlugin, LlamaHostApi, ActivityAware {
         flutterApi = LlamaFlutterApi(binding.binaryMessenger)
         LlamaHostApi.setUp(binding.binaryMessenger, this)
         clusterChannel = ClusterChannel(context, binding.binaryMessenger, scope)
+        sdChannel = MethodChannel(binding.binaryMessenger, "com.write4me/stable_diffusion").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "loadImageModel" -> {
+                        val err = ensureNativeLoaded()
+                        if (err != null) {
+                            result.error("NATIVE_LOAD_FAILED", err.message, null)
+                            return@setMethodCallHandler
+                        }
+                        val modelPath = call.argument<String>("modelPath") ?: ""
+                        val threads = call.argument<Int>("threads") ?: 4
+                        scope.launch {
+                            val nativeErr = nativeSdLoadModel(modelPath, threads)
+                            withContext(Dispatchers.Main) {
+                                if (nativeErr == null) {
+                                    isImageModelLoaded.set(true)
+                                    result.success(null)
+                                } else {
+                                    isImageModelLoaded.set(false)
+                                    result.error("SD_LOAD_FAILED", nativeErr, null)
+                                }
+                            }
+                        }
+                    }
+                    "generateImage" -> {
+                        val err = ensureNativeLoaded()
+                        if (err != null) {
+                            result.error("NATIVE_LOAD_FAILED", err.message, null)
+                            return@setMethodCallHandler
+                        }
+                        val prompt = call.argument<String>("prompt") ?: ""
+                        val negativePrompt = call.argument<String>("negativePrompt") ?: ""
+                        val outputPath = call.argument<String>("outputPath") ?: ""
+                        val width = call.argument<Int>("width") ?: 512
+                        val height = call.argument<Int>("height") ?: 512
+                        val steps = call.argument<Int>("steps") ?: 20
+                        val seed = (call.argument<Number>("seed")?.toLong()) ?: -1L
+                        val cfgScale = (call.argument<Number>("cfgScale")?.toDouble()) ?: 7.0
+                        scope.launch {
+                            val nativeErr = nativeSdGenerateImage(
+                                prompt, negativePrompt, outputPath, width, height, steps, seed, cfgScale
+                            )
+                            withContext(Dispatchers.Main) {
+                                if (nativeErr == null) {
+                                    result.success(outputPath)
+                                } else {
+                                    result.error("SD_GEN_FAILED", nativeErr, null)
+                                }
+                            }
+                        }
+                    }
+                    "stopImageGeneration" -> {
+                        if (isImageModelLoaded.get()) {
+                            nativeSdStop()
+                        }
+                        result.success(null)
+                    }
+                    "freeImageModel" -> {
+                        scope.launch {
+                            if (isImageModelLoaded.get()) {
+                                nativeSdFreeModel()
+                                isImageModelLoaded.set(false)
+                            }
+                            withContext(Dispatchers.Main) {
+                                result.success(null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        sdChannel?.setMethodCallHandler(null)
+        sdChannel = null
         clusterChannel?.dispose()
         clusterChannel = null
         scope.cancel()
         if (isModelLoaded.get()) {
             nativeFreeModel()
+        }
+        if (isImageModelLoaded.get()) {
+            nativeSdFreeModel()
+            isImageModelLoaded.set(false)
         }
         LlamaHostApi.setUp(binding.binaryMessenger, null)
     }
@@ -572,4 +653,18 @@ class LlamaFlutterAndroidPlugin : FlutterPlugin, LlamaHostApi, ActivityAware {
     private external fun nativeDetectGpu(outStats: LongArray): String?
     private external fun nativeInitBackends(libDir: String, allowGpu: Boolean): Boolean
     // outStats[0] = vulkanApiVersion, outStats[1] = deviceLocalMemoryBytes
+
+    private external fun nativeSdLoadModel(modelPath: String, nThreads: Int): String?
+    private external fun nativeSdGenerateImage(
+        prompt: String,
+        negativePrompt: String,
+        outputPath: String,
+        width: Int,
+        height: Int,
+        steps: Int,
+        seed: Long,
+        cfgScale: Double
+    ): String?
+    private external fun nativeSdStop()
+    private external fun nativeSdFreeModel()
 }

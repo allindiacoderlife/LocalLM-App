@@ -70,19 +70,6 @@ class LocalModelPresets {
       category: 'chat',
     ),
     LocalModelPreset(
-      id: 'lfm2.5-1.2b',
-      name: 'LFM2.5 1.2B Instruct (Q4_K_M)',
-      author: 'Liquid AI',
-      filename: 'lfm2.5-1.2b-instruct-q4_k_m.gguf',
-      downloadUrl:
-          'https://huggingface.co/LiquidCloud/LFM-1.2B-Instruct-GGUF/resolve/main/LFM-1.2B-Instruct-Q4_K_M.gguf',
-      sizeMb: 731.0,
-      ramRequirement: '2 GB RAM · Best for Chat',
-      description:
-          'Best for chat. Ultra-efficient Liquid Neural Network architecture for on-device chat.',
-      category: 'chat',
-    ),
-    LocalModelPreset(
       id: 'qwen2.5-1.5b',
       name: 'Qwen 2.5 1.5B',
       author: 'Qwen',
@@ -268,84 +255,32 @@ class LocalModelPresets {
     ),
 
     // ==========================================
-    // 6. IMAGE GENERATION
+    // 6. IMAGE GENERATION (stable-diffusion.cpp GGUF)
     // ==========================================
     LocalModelPreset(
-      id: 'sd-turbo-mobile',
-      name: 'Stable Diffusion Turbo Lite',
-      author: 'StabilityAI',
-      filename: 'sd-turbo-mobile-q4.gguf',
-      downloadUrl:
-          'https://huggingface.co/stabilityai/sd-turbo/resolve/main/sd_turbo.safetensors',
-      sizeMb: 1400.0,
-      ramRequirement: '2.8 GB RAM',
-      description:
-          'Single-step on-device text-to-image synthesis using ONNX/Vulkan.',
-      category: 'image',
-    ),
-    LocalModelPreset(
-      id: 'sd-1.5-q4',
-      name: 'Stable Diffusion 1.5 (Classic Light)',
-      author: 'RunwayML',
-      filename: 'v1-5-pruned-emaonly-Q4_K_M.gguf',
-      downloadUrl:
-          'https://huggingface.co/city96/stable-diffusion-v1-5-gguf/resolve/main/v1-5-pruned-emaonly-Q4_K_M.gguf',
-      sizeMb: 1200.0,
-      ramRequirement: '4 GB VRAM / 8 GB RAM · Low-End',
-      description:
-          'Fast legacy model. Best for fast 512x512 generations on older laptops and mobile devices.',
-      category: 'image',
-    ),
-    LocalModelPreset(
-      id: 'sdxl-turbo-q4',
-      name: 'SDXL Turbo (Fast 1-Step)',
-      author: 'StabilityAI',
-      filename: 'sd_xl_turbo_1.0-Q4_K_M.gguf',
-      downloadUrl:
-          'https://huggingface.co/city96/SDXL-Turbo-GGML/resolve/main/sd_xl_turbo_1.0-Q4_K_M.gguf',
-      sizeMb: 3600.0,
-      ramRequirement: '6–8 GB VRAM / VRAM · Budget GPU',
-      description:
-          'Ultra-fast image maker. Generates solid 512x512 images in only 1–4 steps.',
-      category: 'image',
-    ),
-    LocalModelPreset(
-      id: 'sd-3.5-medium-q4',
+      id: 'sd3.5-medium-q4',
       name: 'Stable Diffusion 3.5 Medium',
-      author: 'StabilityAI',
+      author: 'Stability AI / city96',
       filename: 'sd3.5_medium-Q4_K_M.gguf',
       downloadUrl:
           'https://huggingface.co/city96/stable-diffusion-3.5-medium-gguf/resolve/main/sd3.5_medium-Q4_K_M.gguf',
-      sizeMb: 1980.0,
-      ramRequirement: '6–8 GB VRAM · Mid-Range Device',
+      sizeMb: 1787.0,
+      ramRequirement: '4–6 GB RAM · On-Device SD 3.5',
       description:
-          'Compact 2B parameter version of SD 3.5. Excellent text rendering and prompt alignment.',
+          'Quantized Stable Diffusion 3.5 Medium GGUF for offline image generation via stable-diffusion.cpp.',
       category: 'image',
     ),
     LocalModelPreset(
       id: 'flux1-schnell-q4',
-      name: 'FLUX.1 Schnell (Fast Quality)',
-      author: 'Black Forest Labs',
-      filename: 'flux1-schnell-Q4_K_M.gguf',
+      name: 'FLUX.1 Schnell (4-step)',
+      author: 'Black Forest Labs / city96',
+      filename: 'flux1-schnell-Q4_K_S.gguf',
       downloadUrl:
-          'https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_K_M.gguf',
-      sizeMb: 6800.0,
-      ramRequirement: '12–16 GB RAM/VRAM · High-Mid PC',
+          'https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_K_S.gguf',
+      sizeMb: 6780.0,
+      ramRequirement: '10–12 GB RAM · High-End Device',
       description:
-          'Top-tier photorealism and text in just 4 steps using a 12B model.',
-      category: 'image',
-    ),
-    LocalModelPreset(
-      id: 'flux1-dev-q4',
-      name: 'FLUX.1 Dev (High Detail)',
-      author: 'Black Forest Labs',
-      filename: 'flux1-dev-Q4_K_M.gguf',
-      downloadUrl:
-          'https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q4_K_M.gguf',
-      sizeMb: 6900.0,
-      ramRequirement: '16–24 GB RAM/VRAM · Enthusiast',
-      description:
-          'Best-in-class open image model. Hyper-detailed prompt following, hands, and text.',
+          'Fast 4-step FLUX.1 Schnell GGUF image generator for flagship phones via stable-diffusion.cpp.',
       category: 'image',
     ),
   ];

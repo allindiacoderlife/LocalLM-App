@@ -57,9 +57,8 @@ android {
         consumerProguardFiles("consumer-rules.pro")
         
         ndk {
-            // arm64: full build (CPU variants + Vulkan). armeabi-v7a: plain CPU
-            // build for phones running 32-bit Android (e.g. Android Go).
-            abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+            // arm64-v8a only (matches app/build.gradle.kts and avoids 2x native build time)
+            abiFilters.addAll(listOf("arm64-v8a"))
         }
         
         externalNativeBuild {
@@ -86,6 +85,7 @@ android {
         cmake {
             path = file("CMakeLists.txt")
             version = "3.22.1"
+            buildStagingDirectory = file("${System.getProperty("java.io.tmpdir")}/lfa_cxx")
         }
     }
 
