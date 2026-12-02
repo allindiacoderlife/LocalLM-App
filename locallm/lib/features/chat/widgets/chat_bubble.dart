@@ -14,11 +14,17 @@ import 'thought_disclosure.dart';
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
   final double? currentTokensPerSec;
+  final bool isGenerating;
+  final bool isSpeaking;
+  final VoidCallback? onToggleSpeak;
 
   const ChatBubble({
     super.key,
     required this.message,
     this.currentTokensPerSec,
+    this.isGenerating = false,
+    this.isSpeaking = false,
+    this.onToggleSpeak,
   });
 
   @override
@@ -129,6 +135,13 @@ class ChatBubble extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Initial Thinking / Prefill indicator before first token arrives
+          if (isGenerating &&
+              message.content.isEmpty &&
+              (message.imagePath == null || message.imagePath!.isEmpty)) ...[
+            _ModelThinkingIndicator(accent: t.accent, muted: t.muted),
+          ],
+
           // Collapsible Reasoning Process (for models like DeepSeek / Qwen / SmolLM with thoughts)
           if (parsed.thought != null && parsed.thought!.isNotEmpty) ...[
             ThoughtDisclosure(
@@ -216,6 +229,37 @@ class ChatBubble extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onToggleSpeak != null) ...[
+                  const SizedBox(width: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: onToggleSpeak,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isSpeaking
+                                ? Icons.stop_circle_outlined
+                                : Icons.volume_up_rounded,
+                            size: 14,
+                            color: isSpeaking ? t.accent : t.muted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isSpeaking ? 'Stop' : 'Speak',
+                            style: GoogleFonts.inter(
+                              fontSize: 11.5,
+                              color: isSpeaking ? t.accent : t.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
               if (speed != null && speed > 0) ...[
                 const SizedBox(width: 10),
@@ -414,6 +458,68 @@ class _CodeBlockCardState extends State<_CodeBlockCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ModelThinkingIndicator extends StatefulWidget {
+  final Color accent;
+  final Color muted;
+
+  const _ModelThinkingIndicator({
+    required this.accent,
+    required this.muted,
+  });
+
+  @override
+  State<_ModelThinkingIndicator> createState() =>
+      _ModelThinkingIndicatorState();
+}
+
+class _ModelThinkingIndicatorState extends State<_ModelThinkingIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.45, end: 1.0).animate(
+        CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: widget.accent,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Model thinking…',
+              style: GoogleFonts.inter(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: widget.muted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

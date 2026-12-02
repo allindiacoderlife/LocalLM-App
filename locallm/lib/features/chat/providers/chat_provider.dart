@@ -8,6 +8,7 @@ import '../../cloud/services/cloud_inference_service.dart';
 import '../../local_inference/services/local_inference_service.dart';
 import '../models/chat_message.dart';
 import '../models/chat_session.dart';
+import '../services/tts_service.dart';
 
 enum InferenceMode {
   cloud,
@@ -303,12 +304,18 @@ class ChatNotifier extends StateNotifier<ChatState> {
           maxTokens: maxTokens,
         );
 
+        final tts = _ref.read(ttsProvider.notifier);
+        tts.startStream(assistantMsgId);
+
         _streamSub = stream.listen(
           (chunk) {
             streamBuffer.write(chunk);
-            _updateAssistantMessage(assistantMsgId, streamBuffer.toString());
+            final text = streamBuffer.toString();
+            _updateAssistantMessage(assistantMsgId, text);
+            tts.feedStreamText(assistantMsgId, text);
           },
           onError: (err) {
+            tts.stop();
             state = state.copyWith(
               isGenerating: false,
               errorMessage: err.toString(),
@@ -316,11 +323,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
           },
           onDone: () {
             final tps = _ref.read(localInferenceProvider).tokensPerSecond;
+            final text = streamBuffer.toString();
             _updateAssistantMessage(
               assistantMsgId,
-              streamBuffer.toString(),
+              text,
               tokensPerSec: tps > 0 ? tps : null,
             );
+            tts.finishStream(assistantMsgId, text);
             state = state.copyWith(isGenerating: false);
             _saveSessions();
           },
@@ -354,18 +363,25 @@ class ChatNotifier extends StateNotifier<ChatState> {
         systemPrompt: systemPrompt,
       );
 
+      final tts = _ref.read(ttsProvider.notifier);
+      tts.startStream(assistantMsgId);
+
       _streamSub = stream.listen(
         (chunk) {
           streamBuffer.write(chunk);
-          _updateAssistantMessage(assistantMsgId, streamBuffer.toString());
+          final text = streamBuffer.toString();
+          _updateAssistantMessage(assistantMsgId, text);
+          tts.feedStreamText(assistantMsgId, text);
         },
         onError: (err) {
+          tts.stop();
           state = state.copyWith(
             isGenerating: false,
             errorMessage: err.toString(),
           );
         },
         onDone: () {
+          tts.finishStream(assistantMsgId, streamBuffer.toString());
           state = state.copyWith(isGenerating: false);
           _saveSessions();
         },
@@ -474,6 +490,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     if (state.inferenceMode == InferenceMode.local) {
       _ref.read(localInferenceProvider.notifier).stopGeneration();
     }
+    _ref.read(ttsProvider.notifier).stop();
     state = state.copyWith(isGenerating: false);
     _saveSessions();
   }

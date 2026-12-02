@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:pie_menu/pie_menu.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../../../core/ui.dart';
@@ -11,6 +12,7 @@ import '../../home/providers/home_tab_provider.dart';
 import '../../local_inference/services/local_inference_service.dart';
 import '../../local_models/services/model_download_service.dart';
 import '../providers/chat_provider.dart';
+import '../services/tts_service.dart';
 import '../widgets/chat_bubble.dart';
 
 class ChatView extends ConsumerStatefulWidget {
@@ -290,8 +292,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 : 'No Local Model'))
         : '${chatState.selectedProvider.name.toUpperCase()} · ${chatState.selectedModel}';
 
-    return Scaffold(
-      backgroundColor: t.bg,
+    return PieCanvas(
+      theme: PieTheme(
+        regularPressShowsMenu: true,
+        longPressShowsMenu: true,
+        overlayColor: t.bg.withValues(alpha: 0.72),
+        buttonTheme: PieButtonTheme(
+          backgroundColor: t.surface,
+          iconColor: t.text,
+        ),
+        buttonThemeHovered: PieButtonTheme(
+          backgroundColor: t.accent,
+          iconColor: Colors.white,
+        ),
+        tooltipTextStyle: GoogleFonts.inter(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: t.text,
+        ),
+      ),
+      child: Scaffold(
+        backgroundColor: t.bg,
       drawer: _buildDrawer(chatState, localState),
       appBar: AppBar(
         backgroundColor: t.bg,
@@ -368,6 +389,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 ),
               ),
         actions: [
+          Consumer(
+            builder: (context, ref, _) {
+              final tts = ref.watch(ttsProvider);
+              return IconButton(
+                tooltip: tts.autoReadAloud
+                    ? 'Auto voice ON (tap to mute)'
+                    : 'Auto voice OFF (tap to speak replies)',
+                onPressed: () {
+                  Haptics.selectionClick();
+                  ref.read(ttsProvider.notifier).toggleAutoReadAloud();
+                },
+                icon: Icon(
+                  tts.autoReadAloud
+                      ? Icons.volume_up_rounded
+                      : Icons.volume_off_rounded,
+                  color: tts.autoReadAloud ? t.accent : t.muted,
+                  size: 20,
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'New chat',
             onPressed: () {
@@ -395,8 +437,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     itemBuilder: (context, index) {
                       final msg = messages[index];
                       final isLast = index == messages.length - 1;
+                      final ttsState = ref.watch(ttsProvider);
                       return ChatBubble(
                         message: msg,
+                        isGenerating: isLast && chatState.isGenerating,
+                        isSpeaking: ttsState.speakingMessageId == msg.id,
+                        onToggleSpeak: () => ref
+                            .read(ttsProvider.notifier)
+                            .speakMessage(msg.id, msg.content),
                         currentTokensPerSec: (isLast && chatState.isGenerating)
                             ? localState.tokensPerSecond
                             : null,
@@ -412,6 +460,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -781,6 +830,35 @@ class _ChatViewState extends ConsumerState<ChatView> {
               ),
             ],
 
+            if (_isImageMode) ...[
+              GlassContainer(
+                borderRadius: 12,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.image_rounded, size: 15, color: t.accent),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Image mode',
+                      style: GoogleFonts.inter(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: t.text,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () => setState(() => _isImageMode = false),
+                      child: Icon(Icons.close, size: 14, color: t.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
             // iOS 26 Floating Liquid Glass Message Bar + Separate Circle Liquid Action Button
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -799,26 +877,36 @@ class _ChatViewState extends ConsumerState<ChatView> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        IconButton(
-                          tooltip: 'Attach file',
-                          onPressed: _pickAttachment,
-                          icon: Icon(Icons.attach_file_rounded,
-                              color: t.muted, size: 22),
-                        ),
-                        IconButton(
-                          tooltip: _isImageMode
-                              ? 'Image mode ON (tap for chat)'
-                              : 'Generate image',
-                          onPressed: () {
-                            Haptics.selectionClick();
-                            setState(() => _isImageMode = !_isImageMode);
-                          },
-                          icon: Icon(
-                            _isImageMode
-                                ? Icons.image_rounded
-                                : Icons.image_outlined,
-                            color: _isImageMode ? t.accent : t.muted,
-                            size: 21,
+                        PieMenu(
+                          actions: [
+                            PieAction(
+                              tooltip: const Text('Docs'),
+                              onSelect: _pickAttachment,
+                              child: const Icon(Icons.description_outlined),
+                            ),
+                            PieAction(
+                              tooltip: Text(
+                                  _isImageMode ? 'Text Chat' : 'Image'),
+                              onSelect: () {
+                                Haptics.selectionClick();
+                                setState(() => _isImageMode = !_isImageMode);
+                              },
+                              child: Icon(
+                                _isImageMode
+                                    ? Icons.chat_bubble_outline_rounded
+                                    : Icons.image_outlined,
+                              ),
+                            ),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Icon(
+                              _isImageMode
+                                  ? Icons.image_rounded
+                                  : Icons.add_rounded,
+                              color: _isImageMode ? t.accent : t.muted,
+                              size: 22,
+                            ),
                           ),
                         ),
                         Expanded(
